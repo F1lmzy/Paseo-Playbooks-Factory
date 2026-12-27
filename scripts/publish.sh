@@ -17,7 +17,14 @@ if [[ -n "$(git status --porcelain)" ]] || git rev-parse -q --verify MERGE_HEAD 
   echo "Dirty worktree or incomplete merge" >&2
   exit 1
 fi
-changes="$(git diff --name-only origin/main...HEAD)"
+python3 -B "$(dirname "$0")/approved.py"
+# Refuse stale bases. A required merge queue/CI check closes the post-fetch race.
+git fetch --quiet origin main
+if [[ "$(git rev-parse FETCH_HEAD)" != "${PLAYBOOK_INPUT_BASE:?}" ]]; then
+  echo "main changed: re-run from the current base" >&2
+  exit 1
+fi
+changes="$(git diff --name-only "$PLAYBOOK_INPUT_BASE" HEAD)"
 if [[ -z "$changes" ]]; then
   echo "No change to publish" >&2
   exit 1

@@ -1,29 +1,32 @@
 title: Workshop Task
-description: Implement one task and deliver a reviewed PR to main.
+description: Direct implementation for small or known tasks. Use Workshop Feature Factory for high risk.
 isolation: { mode: worktree, base: main }
 manager: { mode: none }
 pacing: { on_hold: wait }
-
 inputs:
   task: { type: string, required: true }
-  context_brief: { type: string, required: false }
+  context_brief: { type: string, default: "Discover targeted context" }
 outputs:
   pr_url: { type: string }
-
 steps:
-  - id: explore
-    timeout: 20m
-    role:
-      name: repo-explorer
-      prompt: |
-        Map the request and record conservative assumptions, without waiting for approval.
-        Task: {{ inputs.task }}
-        Existing brief: {{ inputs.context_brief }}
-    inputs: [task, context_brief]
+  - id: intake
+    inputs: [task]
+    script: { run: route.py }
     outputs:
-      brief: { type: string }
+      mode: { type: string }
+
+  - id: context
+    needs: [intake]
+    script: { run: context.py }
+    outputs:
+      base: { type: string }
+      graph: { type: string }
 
   - id: deliver
-    needs: [explore]
+    needs: [context]
     playbook: { name: workshop-delivery }
-    inputs: [task, brief]
+    inputs:
+      task: ~
+      brief: "{{ playbook.inputs.context_brief }}"
+      base: ~
+      mode: ~

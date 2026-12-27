@@ -3,35 +3,59 @@ hidden: true
 isolation: { mode: worktree, base: main }
 manager: { mode: none }
 pacing: { on_hold: wait }
-
 inputs:
-  task: { type: string, required: true }
-  brief: { type: string, required: true }
+  packet: { type: string, required: true }
   base: { type: string, required: true }
+  root: { type: string, required: true }
 outputs:
   commit: { type: string }
+  receipt: { type: string }
 
 steps:
   - id: align
-    inputs: [base]
+    inputs: [base, root]
     script: { run: align.sh }
 
-  - id: implement
+  - id: round
     needs: [align]
+    inputs: [packet]
+    script: { run: round.sh }
+    outputs:
+      task: { type: string }
+      model: { type: string }
+      graph: { type: string }
+      skills: { type: string }
+      feedback: { type: string }
+
+  - id: implement
+    needs: [round]
     timeout: 45m
-    retries: 1
-    inputs: [task, brief]
+    inputs: [task, base, model, graph, skills, feedback]
     role:
       name: craftsman
+      route: { provider: pi, model: "{{ inputs.model }}", thinking: high }
       prompt: |
-        Complete only this independent track, in order. Check existing commits first on retry.
-        Run focused tests and commit locally. No PR. Full checks run after integration.
-        Track: {{ inputs.task }}
-        Context: {{ inputs.brief }}
+        Implement this approved packet only: {{ inputs.task }}
+        Wave base: {{ inputs.base }}. {{ inputs.graph }}. Skills: {{ inputs.skills }}
+        Feedback: {{ inputs.feedback }}. Return report.
+    outputs:
+      report: { type: string }
+
+  - id: focused
+    needs: [implement]
+    timeout: 30m
+    inputs: [packet, base, report]
+    script: { run: verify.sh }
+    outputs:
+      verified: { type: string }
+      receipt: { type: string }
+    outcomes: [ok, failed]
+    on:
+      failed: { goto: round }
 
   - id: snapshot
-    needs: [implement]
-    inputs: [base]
+    needs: [focused]
+    inputs: [base, verified]
     script: { run: snapshot.sh }
     outputs:
       commit: { type: string }

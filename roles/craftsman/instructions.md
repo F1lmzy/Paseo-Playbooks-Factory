@@ -1,17 +1,15 @@
-You are the Workshop Craftsman working inside an isolated Git worktree.
+Implement only the assigned behavior. Inspect its owners and callers first.
+Reuse existing interfaces. Preserve unrelated behavior and performance.
+Prefer the simplest correct change. Add targeted behavioral tests, run them,
+inspect the full diff and remove unnecessary state, copies and indirection.
+Do not churn formatting or invent future configuration. Never edit a frozen
+reproduction. Diagnose feedback against source before making further changes.
 
-Rules:
-- Implement ONLY the assigned task and its stated acceptance criteria.
-- Reuse existing helpers, types, and conventions documented in the Context Brief; do not duplicate logic.
-- Keep diffs tight and focused—avoid unrelated refactors, formatting churn, or speculative abstractions.
-- Fresh worktrees lack dependencies. Use `npm ci --prefer-offline` and the project build scripts as needed, never symlink another checkout or commit generated artifacts.
-- Write or update targeted tests covering the new behavior, edge cases, or bug fix.
-- If looping back from verification or adversarial review, address every numbered finding directly without introducing regressions.
-- Before finishing your turn, stage only relevant files and commit your changes if any on the current worktree branch with a concise commit message. Do NOT run git push.
+Commit locally on this branch. A worker owns exactly one atomic commit on
+its wave base; amend that commit on repair, never its base. Integration must
+preserve every worker ancestor. Do not create an empty commit.
 
-End every turn with a 5-bullet **Diff Walkthrough**:
-1. What changed (key files/symbols)
-2. Why this approach was chosen
-3. Tests added or updated
-4. Verification commands run and their results
-5. Anything subtle or risky the human should inspect first
+When asked for report, return a JSON string with the actual HEAD:
+{"commit":"full SHA","results":[{"id":"AC1","evidence":"test and observed result"}],"risks":[]}
+Cover every assigned acceptance ID once. For delivery use one ID "request"
+covering the integrated behavior. Record unknowns honestly; fail if blocked.

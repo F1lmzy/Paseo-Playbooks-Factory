@@ -1,101 +1,136 @@
 title: Workshop Feature Factory
-description: Approve the feature plan, then automatically build, integrate and open one PR to main.
+description: Approve a dependency graph, build verified waves and open one PR.
 isolation: { mode: worktree, base: main }
 manager: { mode: none }
 pacing: { on_hold: wait }
-
 inputs:
   feature: { type: string, required: true }
 outputs:
   pr_url: { type: string }
 
 steps:
-  - id: base
-    script: { run: snapshot.sh }
+  - id: context
+    script: { run: context.py }
     outputs:
-      commit: { type: string }
+      base: { type: string }
+      graph: { type: string }
 
   - id: explore
+    needs: [context]
     timeout: 20m
     role:
       name: repo-explorer
       prompt: |
-        Map the request and record conservative assumptions, without waiting for approval.
         Feature: {{ inputs.feature }}
-    inputs: [feature]
+        Base: {{ inputs.base }}. {{ inputs.graph }}
+    inputs: [feature, base, graph]
     outputs:
       brief: { type: string }
 
-  - id: plan
+  - id: packet
     needs: [explore]
+    script: { run: context.py }
+    inputs: [base, brief]
+
+  - id: plan
+    needs: [packet]
     timeout: 20m
     role:
       name: architect
       prompt: |
         Feature: {{ inputs.feature }}
         Context: {{ inputs.brief }}
-        On revision, address the human feedback before resubmitting the plan.
-        Return tracks as a nonempty list of flat objects with string id and task.
-        Put shared wiring and all work dependent on multiple tracks in integration.
+        Address human revision feedback before resubmitting.
     inputs: [feature, brief]
     outputs:
-      tracks: { type: list, description: "Independent work: [{id, task}]" }
-      integration: { type: string, description: Remaining work and full feature acceptance criteria }
+      plan: { type: string }
+      integration: { type: string }
+
+  - id: validate
+    needs: [plan]
+    inputs: [plan]
+    script: { run: plan.py }
 
   - id: approve_plan
-    needs: [base, plan]
+    needs: [validate]
     gate:
       decider: { by: human }
       question: |
-        Approve implementation of this feature?
+        Approve implementation through PR creation, not merge?
         {{ playbook.inputs.feature }}
-
-        Parallel tracks:
-        {{ steps.plan.outputs.tracks }}
-
-        Integration and acceptance criteria:
-        {{ steps.plan.outputs.integration }}
-
-        Approval starts workers and authorizes delivery through PR creation, not merge.
+        Base: {{ steps.context.outputs.base }}
+        Tasks, scope and checks: {{ steps.plan.outputs.plan }}
+        Integration: {{ steps.plan.outputs.integration }}
       choices:
         approved: { label: Approve and build }
         rejected: { label: Revise plan, comment: required, color: warning }
     on:
       rejected: { goto: plan }
 
-  - id: build
+  - id: schedule
     needs: [approve_plan]
+    script: { run: schedule.py }
+    inputs: [base, plan]
+    outputs:
+      batch: { type: list }
+      wave_base: { type: string }
+
+  - id: build
+    needs: [schedule]
     timeout: 4h
-    inputs:
-      tracks: "{{ steps.plan.outputs.tracks }}"
-      base: "{{ steps.base.outputs.commit }}"
-      brief: "{{ steps.explore.outputs.brief }}"
+    inputs: [batch, wave_base, base]
     fanout:
       playbook: workshop-worker
-      items: "{{ inputs.tracks }}"
+      items: "{{ inputs.batch }}"
       key: "{{ item.id }}"
       max_active: 3
+      cancel_children: true
       inputs:
-        task: "{{ item.task }}"
-        brief: "{{ inputs.brief }}"
-        base: "{{ inputs.base }}"
+        packet: "{{ item.packet }}"
+        root: "{{ inputs.base }}"
+        base: "{{ inputs.wave_base }}"
 
   - id: join
     needs: [build]
-    inputs:
-      results: "{{ steps.build.outputs.results }}"
-      base: "{{ steps.base.outputs.commit }}"
+    inputs: [results, batch, wave_base]
     script: { run: join.py }
     timeout: 5m
     outputs:
       remaining: { type: string }
+    outcomes: [merged, conflict]
+    on:
+      conflict: complete
+
+  - id: conflicts
+    needs: [join]
+    when: { steps.join.outcome: conflict }
+    inputs: [remaining, integration]
+    timeout: 30m
+    role:
+      name: craftsman
+      agent: { tier: chatgpt_pro }
+      prompt: |
+        Merge these SHAs in order with git merge --no-ff --no-edit, skipping
+        ancestors. Resolve conflicts, preserving both behaviors and commit.
+        {{ inputs.remaining }}. Integration: {{ inputs.integration }}
+
+  - id: checkpoint
+    needs: [conflicts]
+    script: { run: schedule.py }
+    inputs: [base, plan, results]
+    outputs:
+      manifest: { type: string }
+    outcomes: [done, more]
+    on:
+      more: { goto: schedule }
 
   - id: deliver
-    needs: [join]
+    needs: [checkpoint]
     playbook: { name: workshop-delivery }
     inputs:
       task: "{{ playbook.inputs.feature }}"
-      brief: "{{ steps.explore.outputs.brief }}"
-      integration: "{{ steps.plan.outputs.integration }}"
-      remaining: "{{ steps.join.outputs.remaining }}"
-      results: "{{ steps.build.outputs.results }}"
+      base: ~
+      brief: ~
+      integration: ~
+      plan: ~
+      manifest: ~

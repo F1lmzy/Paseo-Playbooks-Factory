@@ -1,23 +1,28 @@
 title: First-Principles Bug Repro
-description: Reproduce before fixing, then deliver a reviewed PR to main.
+description: Independently confirm one failing test, freeze it and require green before review.
 isolation: { mode: worktree, base: main }
 manager: { mode: none }
 pacing: { on_hold: wait }
-
 inputs:
   report: { type: string, required: true }
 outputs:
   pr_url: { type: string }
-
 steps:
+  - id: context
+    script: { run: context.py }
+    outputs:
+      base: { type: string }
+      graph: { type: string }
+
   - id: investigate
+    needs: [context]
     timeout: 20m
     role:
       name: bug-detective
       prompt: |
-        Investigate from first principles without assuming the diagnosis:
-        {{ inputs.report }}
-    inputs: [report]
+        Investigate: {{ inputs.report }}
+        {{ inputs.graph }}. Use reproduce-bug.
+    inputs: [report, graph]
     outputs:
       findings: { type: string }
 
@@ -27,18 +32,30 @@ steps:
     role:
       name: craftsman
       prompt: |
-        Write and commit only a minimal regression test. Run it before fixing anything.
-        Report failure if it does not fail for the expected reason. Otherwise return
-        the exact command, test path and observed failure as repro_summary.
+        Use reproduce-bug. Add and commit only one new integration test under
+        tests/ or e2e/. Use a top-level Rust test or Playwright .spec.ts.
+        No fix. Return test as JSON with path, unique identifier name (>=6
+        characters) and marker REGRESSION_ followed by >=6 uppercase letters
+        specific to this assertion. Print the marker only on assertion failure.
         {{ inputs.findings }}
     inputs: [findings]
     outputs:
-      repro_summary: { type: string }
+      test: { type: string }
+
+  - id: reproduce
+    needs: [repro_test]
+    inputs: [base, test]
+    timeout: 30m
+    script: { run: repro.py }
+    outputs:
+      repro: { type: string }
 
   - id: deliver
-    needs: [repro_test]
+    needs: [reproduce]
     playbook: { name: workshop-delivery }
     inputs:
       task: "{{ playbook.inputs.report }}"
       brief: "{{ steps.investigate.outputs.findings }}"
-      repro: "{{ steps.repro_test.outputs.repro_summary }}"
+      integration: "{{ steps.repro_test.outputs.test }}"
+      base: ~
+      repro: ~
