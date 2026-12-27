@@ -46,9 +46,13 @@ steps:
     needs: [repro_test]
     inputs: [base, test]
     timeout: 30m
+    retries: 1
     script: { run: repro.py }
     outputs:
       repro: { type: string }
+    outcomes: [ok, rejected]
+    on:
+      rejected: { goto: repro_test, max_loops: 1 }
 
   - id: deliver
     needs: [reproduce]

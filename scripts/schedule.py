@@ -14,6 +14,7 @@ from factory import (
     fetch,
     field,
     git,
+    parse,
     persist,
     require,
     run_dir,
@@ -40,7 +41,7 @@ def ready(tasks, done, limit):
 
 def state():
     base = field("base")
-    tasks = validate(json.loads(field("plan")))
+    tasks = validate(parse("plan", field("plan")))
     path = run_dir() / "manifest.json"
     initial = {"base": base, "plan": digest(tasks), "tip": base, "done": {}}
     data = json.loads(path.read_text()) if path.exists() else initial
@@ -98,7 +99,7 @@ def checkpoint():
     tasks, path, data = state()
     tip = git("rev-parse", "HEAD")
     clean(tip)
-    results = json.loads(field("results"))
+    results = parse("results", field("results"))
     # A repeated completion after losing the script result is harmless.
     if data.get("last") != digest(results):
         commits = validate_results(data["batch"], results, data["tip"])

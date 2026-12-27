@@ -1,18 +1,27 @@
 #!/usr/bin/env python3
 """Verify the exact approved batch before touching the integration branch."""
 
-import json
 import subprocess
 import sys
 
-from factory import ancestor, clean, digest, emit, fetch, field, git, require
+from factory import (
+    ancestor,
+    clean,
+    digest,
+    emit,
+    fetch,
+    field,
+    git,
+    parse,
+    require,
+)
 from schedule import validate_results
 
 
 def check():
     manifest = fetch(field("manifest"))
     require(manifest["base"] == field("base"), "Wrong feature base")
-    tasks = json.loads(field("plan"))
+    tasks = parse("plan", field("plan"))
     require(
         digest(tasks) == manifest["plan"] and {t["id"] for t in tasks} == set(manifest["done"]),
         "Missing worker commit or wrong approved plan",
@@ -32,7 +41,7 @@ def merge():
     base = field("wave_base")
     ancestor(base)
     clean(git("rev-parse", "HEAD"))
-    commits = validate_results(json.loads(field("batch")), json.loads(field("results")), base)
+    commits = validate_results(parse("batch", field("batch")), parse("results", field("results")), base)
     shas = list(commits.values())
     for index, sha in enumerate(shas):
         result = subprocess.run(

@@ -14,12 +14,12 @@ outputs:
 steps:
   - id: align
     inputs: [base, root]
-    script: { run: align.sh }
+    script: { run: anchor.sh }
 
-  - id: round
+  - id: cycle
     needs: [align]
     inputs: [packet]
-    script: { run: round.sh }
+    script: { run: cycle.sh }
     outputs:
       task: { type: string }
       model: { type: string }
@@ -28,7 +28,7 @@ steps:
       feedback: { type: string }
 
   - id: implement
-    needs: [round]
+    needs: [cycle]
     timeout: 45m
     inputs: [task, base, model, graph, skills, feedback]
     role:
@@ -44,18 +44,19 @@ steps:
   - id: focused
     needs: [implement]
     timeout: 30m
+    retries: 1
     inputs: [packet, base, report]
-    script: { run: verify.sh }
+    script: { run: check.sh }
     outputs:
       verified: { type: string }
       receipt: { type: string }
     outcomes: [ok, failed]
     on:
-      failed: { goto: round }
+      failed: { goto: cycle }
 
   - id: snapshot
     needs: [focused]
     inputs: [base, verified]
-    script: { run: snapshot.sh }
+    script: { run: record.sh }
     outputs:
       commit: { type: string }

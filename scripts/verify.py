@@ -12,18 +12,19 @@ from factory import (
     fetch,
     field,
     git,
+    parse,
     persist,
     records,
     require,
     strings,
     validate_diff,
 )
-from join import check
 from repro import regression
+from weave import check
 
 
 def evidence(task, sha):
-    report = json.loads(field("report"))
+    report = parse("report", field("report"))
     require(report["commit"] == sha and strings(report["risks"]), "Wrong commit or missing risks")
     results = report["results"]
     ids = records(results, "id evidence")

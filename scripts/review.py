@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-import json
 
-from factory import clean, emit, event, fetch, field, persist, records, require
+from factory import clean, emit, event, fetch, field, parse, persist, records, require
 
 
 def validate(review, sha):
@@ -34,7 +33,7 @@ if __name__ == "__main__":
     clean(sha)
     receipt = field("receipt")
     require(fetch(receipt)["commit"] == sha, "Verification receipt mismatch")
-    review = json.loads(field("review"))
+    review = parse("review", field("review"))
     verdict = validate(review, sha)
     artifact = persist({"receipt": receipt, "review": review})
     event("review", verdict=verdict, sha=sha, artifact=artifact)

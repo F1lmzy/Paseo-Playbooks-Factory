@@ -8,7 +8,18 @@ import sys
 import time
 from pathlib import Path
 
-from factory import ROOT, clean, digest, emit, event, field, git, require, strings
+from factory import (
+    ROOT,
+    clean,
+    digest,
+    emit,
+    event,
+    field,
+    git,
+    parse,
+    require,
+    strings,
+)
 
 VERSION = "1.6.7"
 
@@ -94,11 +105,18 @@ def refresh(query=None):
 
 
 def packet():
-    data = json.loads(field("brief"))
-    require(isinstance(data, dict) and data.get("revision") == field("base"), "Wrong context revision")
-    for key in ("evidence", "invariants", "unknowns", "verification"):
-        require(strings(data.get(key), key in ("evidence", "verification")), "Missing " + key)
-    require(len(field("brief")) <= 3000, "Shorten context packet")
+    # A stale, malformed or oversized brief loops back to the explorer with
+    # feedback instead of failing the run.
+    try:
+        data = parse("brief", field("brief"))
+        require(
+            isinstance(data, dict) and data.get("revision") == field("base"), "Wrong context revision"
+        )
+        for key in ("evidence", "invariants", "unknowns", "verification"):
+            require(strings(data.get(key), key in ("evidence", "verification")), "Missing " + key)
+        require(len(field("brief")) <= 4500, "Shorten context packet to 4500 characters")
+    except SystemExit as exc:
+        emit("verbose", str(exc))
 
 
 if __name__ == "__main__":

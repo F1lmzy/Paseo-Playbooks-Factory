@@ -1,10 +1,19 @@
 #!/usr/bin/env python3
 """Validate the architect's JSON before asking for human approval."""
 
-import json
 from graphlib import CycleError, TopologicalSorter
 
-from factory import CHECKS, allowed, encode, field, records, require, strings
+from factory import (
+    CHECKS,
+    allowed,
+    emit,
+    encode,
+    field,
+    parse,
+    records,
+    require,
+    strings,
+)
 
 
 def validate(tasks):
@@ -41,4 +50,7 @@ def validate(tasks):
 
 
 if __name__ == "__main__":
-    validate(json.loads(field("plan")))
+    try:
+        validate(parse("plan", field("plan")))
+    except SystemExit as exc:
+        emit("invalid", str(exc))

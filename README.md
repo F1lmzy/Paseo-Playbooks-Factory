@@ -113,7 +113,24 @@ Setup failures stop, with one bounded retry for selected network-bound steps.
 Fix infrastructure before restarting verification. Replace failed children
 through Paseo; retry interrupted joins/checkpoints on their original inputs.
 Restart publication only on the unchanged reviewed branch. If main, the
-approved plan or the captured base changed, start a fresh run.
+approved plan or the captured base changed, start a fresh run. A stale,
+malformed or oversized context brief, an invalid plan and a rejected
+reproduction loop back to their producing agent with feedback (bounded);
+an ended run cannot be restarted when its branch was never pushed: start a
+fresh run instead.
+
+## Version pinning of script gates
+
+Entry scripts use V2-specific names (`context.py`, `anchor.sh`, `cycle.sh`,
+`check.sh`, `record.sh`, `weave.py`, `ship.sh`, `plan.py`, `schedule.py`,
+`route.py`, `review.py`, `repro.py`). Paseo prefers a run worktree's copy of a
+script over the workspace checkout's, and a worktree is created from the
+project's committed base. A stale same-named script committed on that base
+would otherwise silently replace a V2 gate (the observed failure mixed a V2
+definition with old committed `verify.sh`/`publish.sh`). Unique names make that
+mix impossible: a missing script fails loudly, never silently old. Commit the
+V2 factory to the project's base when convenient; until then the workspace
+checkout supplies every script.
 
 ## Local validation
 

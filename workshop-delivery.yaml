@@ -14,9 +14,9 @@ outputs:
   pr_url: { type: string }
 
 steps:
-  - id: round
+  - id: cycle
     inputs: [task, manifest, repro, plan]
-    script: { run: round.sh }
+    script: { run: cycle.sh }
     outputs:
       feedback: { type: string }
       skills: { type: string }
@@ -24,7 +24,7 @@ steps:
       model: { type: string }
 
   - id: implement
-    needs: [round]
+    needs: [cycle]
     timeout: 60m
     inputs: [task, base, mode, brief, integration, plan, feedback, model, graph, skills]
     role:
@@ -44,14 +44,15 @@ steps:
   - id: verify
     needs: [implement]
     inputs: [base, report, manifest, plan, repro]
-    script: { run: verify.sh }
+    script: { run: check.sh }
     timeout: 45m
+    retries: 1
     outputs:
       verified: { type: string }
       receipt: { type: string }
     outcomes: [ok, failed]
     on:
-      failed: { goto: round }
+      failed: { goto: cycle }
 
   - id: inspect
     needs: [verify]
@@ -75,12 +76,13 @@ steps:
       approval: { type: string }
     outcomes: [pass, changes_requested]
     on:
-      changes_requested: { goto: round }
+      changes_requested: { goto: cycle }
 
   - id: publish
     needs: [adjudicate]
     timeout: 10m
+    retries: 1
     inputs: [base, manifest, plan, verified, approval]
-    script: { run: publish.sh }
+    script: { run: ship.sh }
     outputs:
       pr_url: { type: string }

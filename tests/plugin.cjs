@@ -48,7 +48,7 @@ function wave(run, worker, id, base, more) {
   step(job, "align");
   const route = { model: "test", skills: "none", feedback: "none", graph: "ready" };
   for (const outcome of ["failed", "ok"]) {
-    step(job, "round", { ...route, task: id });
+    step(job, "cycle", { ...route, task: id });
     step(job, "implement", { report: "result" });
     step(job, "focused", { verified: id, receipt: "proof" }, outcome);
   }
@@ -64,7 +64,7 @@ function wave(run, worker, id, base, more) {
 function delivery(run) {
   const route = { model: "test", skills: "none", feedback: "none", graph: "ready" };
   for (const verdict of ["changes_requested", "pass"]) {
-    step(run, "deliver.round", route);
+    step(run, "deliver.cycle", route);
     step(run, "deliver.implement", { report: "result" });
     step(run, "deliver.verify", { verified: "sha", receipt: "receipt" }, "ok");
     step(run, "deliver.inspect", { review: "result" });
@@ -81,9 +81,9 @@ loadPlaybooks(tmp, { includeGlobal: false }).then(({ entries, diagnostics }) => 
   const run = runOf(books["workshop-plan"], { feature: "fixture" });
   step(run, "context", { base: "base", graph: "ready" });
   step(run, "explore", { brief: "packet" });
-  step(run, "packet");
+  step(run, "packet", {}, "ok");
   step(run, "plan", { plan: "tasks", integration: "acceptance" });
-  step(run, "validate");
+  step(run, "validate", {}, "ok");
   assert.deepEqual(engine.readySteps(run), ["approve_plan"]);
   const gate = engine.requestGate(run, "approve_plan", "", now);
   engine.decideGate(run, gate.id, { via: "human", decision: "approved", now });
@@ -98,7 +98,7 @@ loadPlaybooks(tmp, { includeGlobal: false }).then(({ entries, diagnostics }) => 
   step(bug, "context", { base: "base", graph: "ready" });
   step(bug, "investigate", { findings: "fixture" });
   step(bug, "repro_test", { test: "test" });
-  step(bug, "reproduce", { repro: "proof" });
+  step(bug, "reproduce", { repro: "proof" }, "ok");
   delivery(bug);
   console.log("Playbooks loader and engine simulations passed");
 });

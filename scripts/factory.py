@@ -163,6 +163,13 @@ def event(kind, **details):
         f.write(encode(row) + "\n")
 
 
+def parse(name, raw):
+    try:
+        return json.loads(raw)
+    except ValueError as exc:
+        raise SystemExit(f"Return valid JSON for {name}: {exc}") from None
+
+
 def strings(values, nonempty=False):
     return (
         isinstance(values, list)

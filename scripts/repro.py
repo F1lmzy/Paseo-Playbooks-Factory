@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Require one added integration test, one named assertion failure, then the same test green."""
 
-import json
 import re
 
-from checks import prepare, run, vite
+from checks import Failed, prepare, run, vite
 from factory import (
     ancestor,
     clean,
@@ -12,6 +11,7 @@ from factory import (
     event,
     field,
     git,
+    parse,
     persist,
     require,
     validate_diff,
@@ -66,7 +66,7 @@ def regression(spec, base):
 
 def capture():
     base = field("base")
-    spec = json.loads(field("test"))
+    spec = parse("test", field("test"))
     path = spec["path"]
     sha = git("rev-parse", "HEAD")
     clean(sha)
@@ -86,4 +86,12 @@ def capture():
 
 
 if __name__ == "__main__":
-    capture()
+    try:
+        capture()
+    except SystemExit as exc:
+        emit("rejected", str(exc))
+    except Failed as exc:
+        if exc.category == "code":
+            emit("rejected", str(exc).splitlines()[0])
+        else:
+            raise

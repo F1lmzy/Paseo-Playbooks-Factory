@@ -109,10 +109,9 @@ def run(label, args, *, cwd=None, env=None, red=None):
         if category != "network" or attempt or label not in ("npm-ci", "wasm", "assets"):
             break
     if red:
-        require(
-            category == "code" and red in output and code != 0,
-            f"Expected assertion not reproduced. Inspect {path}",
-        )
+        if category in ("setup", "network"):
+            raise Failed(category, f"{label} did not run cleanly; inspect {path}")
+        require(code != 0 and red in output, f"Expected assertion not reproduced. Inspect {path}")
     elif code:
         raise Failed(category, f"{label} (exit {code}) log {path}\n{output[-1200:]}")
     return output

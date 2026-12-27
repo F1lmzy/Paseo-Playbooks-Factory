@@ -7,7 +7,7 @@ if [[ "$(git rev-parse HEAD)" != "${PLAYBOOK_INPUT_VERIFIED:?}" ]]; then
 fi
 branch="$(git branch --show-current)"
 case "$branch" in
-  playbooks/workshop-plan-*) "$(dirname "$0")/join.py" --check ;;
+  playbooks/workshop-plan-*) "$(dirname "$0")/weave.py" --check ;;
   playbooks/workshop-task-*|playbooks/bug-repro-*) ;;
   *) echo "Not a delivery branch: $branch" >&2; exit 1 ;;
 esac

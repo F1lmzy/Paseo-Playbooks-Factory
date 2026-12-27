@@ -147,16 +147,16 @@ esac""",
     def worker(self, t, job, base):
         name = t["id"]
         git("switch", "-qc", "playbooks/workshop-worker-" + name, "main")
-        self.call("align.sh", base=base, root=self.base)
+        self.call("anchor.sh", base=base, root=self.base)
         self.assertEqual(git("rev-parse", "HEAD"), base)
-        self.call("snapshot.sh", base=base, verified=base, fail=True)
+        self.call("record.sh", base=base, verified=base, fail=True)
         sha = self.commit(t["owned_paths"][0], name)
-        self.call("snapshot.sh", base=base, verified=base, fail=True)
+        self.call("record.sh", base=base, verified=base, fail=True)
         report = {"commit": sha, "risks": [], "results": [{"id": "ac" + name, "evidence": "tested"}]}
-        result = self.call("verify.sh", run=name, base=base, report=report, packet=job["packet"])
+        result = self.call("check.sh", run=name, base=base, report=report, packet=job["packet"])
         self.assertEqual(result["outcome"], "ok")
         proof = result["outputs"]
-        self.call("snapshot.sh", base=base, verified=proof["verified"])
+        self.call("record.sh", base=base, verified=proof["verified"])
         return {
             "key": name,
             "runId": name,
@@ -167,14 +167,14 @@ esac""",
 
     def reject_invalid_joins(self, wave, results):
         for invalid in [[], results * 2, [dict(results[0], output_commit="invalid")] + results[1:]]:
-            self.call("join.py", **wave, results=invalid, fail=True)
+            self.call("weave.py", **wave, results=invalid, fail=True)
         if len(results) > 1:
             duplicate = [results[0], dict(results[1], output_commit=results[0]["output_commit"])]
             self.assertIn(
-                "Duplicate worker", self.call("join.py", **wave, results=duplicate, fail=True)
+                "Duplicate worker", self.call("weave.py", **wave, results=duplicate, fail=True)
             )
             duplicate_id = [results[0], results[0]]
-            self.call("join.py", **wave, results=duplicate_id, fail=True)
+            self.call("weave.py", **wave, results=duplicate_id, fail=True)
 
     def test_dag_and_publication(self):
         tasks = [task("A", "shared"), task("B", "other"), task("C", "shared", "A", "B")]
@@ -192,7 +192,7 @@ esac""",
             self.reject_invalid_joins(wave, results)
             self.assertEqual(git("rev-parse", "HEAD"), base)
             for _ in range(2):
-                join = self.call("join.py", **wave, results=results[::-1])
+                join = self.call("weave.py", **wave, results=results[::-1])
                 self.assertEqual(join["outputs"]["remaining"], "none")
             for _ in range(2):
                 state = self.call("schedule.py", step="checkpoint", **inputs, results=results)
@@ -201,7 +201,7 @@ esac""",
         self.assertEqual(Path("shared").read_text(), "C\n")
         self.assertEqual(Path("other").read_text(), "B\n")
         inputs.update(state["outputs"])
-        self.call("join.py", args=["--check"], **inputs)
+        self.call("weave.py", args=["--check"], **inputs)
         self.publish(inputs)
 
         summary = summarize("parent")
@@ -221,7 +221,7 @@ exec python3 -m http.server "$2" --bind 127.0.0.1""",
         self.stub("browser", "exit 0")
         for cmd, name in [("vite", "server"), ("playwright", "browser")]:
             (Path("node_modules/.bin") / cmd).symlink_to(self.bin / name)
-        verified = self.call("verify.sh", report=report, **inputs)["outputs"]
+        verified = self.call("check.sh", report=report, **inputs)["outputs"]
         review_data = {
             "commit": sha,
             "verdict": "pass",
@@ -230,16 +230,16 @@ exec python3 -m http.server "$2" --bind 127.0.0.1""",
         }
         approval = self.call("review.py", review=review_data, **verified)["outputs"]
         args = dict(**inputs, **approval, verified=sha)
-        self.call("publish.sh", **(args | {"verified": self.base}), fail=True)
+        self.call("ship.sh", **(args | {"verified": self.base}), fail=True)
         Path("stray").touch()
-        self.call("publish.sh", **args, fail=True)
+        self.call("ship.sh", **args, fail=True)
         Path("stray").unlink()
         for _ in range(2):
-            self.assertIn("pr_url", self.call("publish.sh", **args)["outputs"])
+            self.assertIn("pr_url", self.call("ship.sh", **args)["outputs"])
         self.assertEqual(git("rev-parse", "origin/main"), self.base)
         self.assertEqual(git("rev-parse", "origin/playbooks/workshop-plan-test"), sha)
         git("push", "-q", "origin", "HEAD:main")
-        self.assertIn("main changed", self.call("publish.sh", **args, fail=True))
+        self.assertIn("main changed", self.call("ship.sh", **args, fail=True))
 
     def test_conflict_and_missing_commit(self):
         tasks = [task("Left", "shared"), task("Conflict", "shared"), task("Right", "other")]
@@ -247,7 +247,7 @@ exec python3 -m http.server "$2" --bind 127.0.0.1""",
         jobs = [{"id": t["id"], "packet": factory.persist(t)} for t in tasks]
         results = [self.worker(t, j, self.base) for t, j in zip(tasks, jobs)]
         git("switch", "-qc", "playbooks/workshop-plan-test", "main")
-        result = self.call("join.py", batch=jobs, wave_base=self.base, results=results)
+        result = self.call("weave.py", batch=jobs, wave_base=self.base, results=results)
         self.assertEqual(
             result["outputs"]["remaining"], " ".join(r["output_commit"] for r in results[1:])
         )
@@ -261,17 +261,17 @@ exec python3 -m http.server "$2" --bind 127.0.0.1""",
         )
         args = {"base": self.base, "plan": tasks, "manifest": manifest}
         self.assertIn(
-            "Missing worker commit", self.call("join.py", args=["--check"], **args, fail=True)
+            "Missing worker commit", self.call("weave.py", args=["--check"], **args, fail=True)
         )
-        self.assertIn("Missing worker commit", self.call("verify.sh", **args, fail=True))
+        self.assertIn("Missing worker commit", self.call("check.sh", **args, fail=True))
 
     def test_scope_and_untrusted_commands(self):
         job = task("A", "allowed")
         sha = self.commit("stray", "not allowed")
-        err = self.call("verify.sh", base=self.base, packet=factory.persist(job), fail=True)
+        err = self.call("check.sh", base=self.base, packet=factory.persist(job), fail=True)
         self.assertIn("Outside approved scope", err)
         Path("untracked").touch()
-        self.call("snapshot.sh", base=self.base, verified=sha, fail=True)
+        self.call("record.sh", base=self.base, verified=sha, fail=True)
         self.assertIn(
             "High-risk", self.call("route.py", step="intake", task="auth migration", fail=True)
         )
@@ -292,7 +292,26 @@ exec python3 -m http.server "$2" --bind 127.0.0.1""",
         }
         self.call("context.py", **inputs)
         inputs["brief"]["revision"] = "stale"
-        self.call("context.py", **inputs, fail=True)
+        stale = self.call("context.py", **inputs)
+        self.assertEqual(stale["outcome"], "verbose")
+        self.assertIn("revision", stale["summary"])
+        malformed = self.call("context.py", base=self.base, brief="not json")
+        self.assertEqual(malformed["outcome"], "verbose")
+        packed = self.call(
+            "context.py",
+            base=self.base,
+            brief={
+                "revision": self.base,
+                "evidence": ["x"],
+                "invariants": [],
+                "unknowns": ["x" * 4400],
+                "verification": ["rust"],
+            },
+        )
+        self.assertEqual(packed["outcome"], "verbose")
+        self.assertIn("4500", packed["summary"])
+        invalid = self.call("plan.py", plan=[{"id": "incomplete"}])
+        self.assertEqual(invalid["outcome"], "invalid")
 
     def test_worker_failure_and_repair_limit(self):
         job = task("A", "shared")
@@ -301,17 +320,17 @@ exec python3 -m http.server "$2" --bind 127.0.0.1""",
         report = {"commit": sha, "risks": [], "results": [{"id": "acA", "evidence": "tested"}]}
         self.stub("cargo", "echo broken; exit 1")
         inputs = {"base": self.base, "packet": packet, "report": report}
-        failed = self.call("verify.sh", **inputs)
+        failed = self.call("check.sh", **inputs)
         self.assertEqual(failed["outcome"], "failed")
-        self.call("snapshot.sh", base=self.base, verified=failed["outputs"]["verified"], fail=True)
+        self.call("record.sh", base=self.base, verified=failed["outputs"]["verified"], fail=True)
         self.stub("cargo", "echo EAI_AGAIN; exit 1")
-        self.call("verify.sh", **inputs, fail=True)
+        self.call("check.sh", **inputs, fail=True)
         self.env.update(PLAYBOOK_ATTEMPT="3", PLAYBOOK_FEEDBACK="defect")
-        result = self.call("round.sh", packet=packet)["outputs"]
+        result = self.call("cycle.sh", packet=packet)["outputs"]
         self.assertEqual(result["feedback"], "defect")
         self.assertEqual(result["model"], route.STRONG)
         self.env["PLAYBOOK_ATTEMPT"] = "4"
-        self.call("round.sh", fail=True)
+        self.call("cycle.sh", fail=True)
 
     def test_graph_stale_and_missing(self):
         status = {
@@ -329,9 +348,14 @@ exec python3 -m http.server "$2" --bind 127.0.0.1""",
     def test_reproduction(self):
         spec = {"path": "tests/repro.rs", "name": "fails_case", "marker": "REGRESSION_ASSERT"}
         self.commit(spec["path"], "fails_case REGRESSION_ASSERT")
+        rejected = self.call("repro.py", base=self.base, test=spec)
+        self.assertEqual(rejected["outcome"], "rejected")
+        red_missing = self.call("repro.py", base=self.base, test=spec)
+        self.assertEqual(red_missing["outcome"], "rejected")
+        self.assertIn("reproduced", red_missing["summary"])
+        self.stub("cargo", "echo command not found; exit 1")
         self.call("repro.py", base=self.base, test=spec, fail=True)
-        self.stub("cargo", "echo setup; exit 1")
-        self.call("repro.py", base=self.base, test=spec, fail=True)
+        self.call("repro.py", base=self.base, test={"bad": "spec"}, fail=True)
         self.stub(
             "cargo",
             """echo 'test fails_case ... FAILED'

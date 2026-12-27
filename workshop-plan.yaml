@@ -31,6 +31,9 @@ steps:
     needs: [explore]
     script: { run: context.py }
     inputs: [base, brief]
+    outcomes: [ok, verbose]
+    on:
+      verbose: { goto: explore, max_loops: 2 }
 
   - id: plan
     needs: [packet]
@@ -50,6 +53,9 @@ steps:
     needs: [plan]
     inputs: [plan]
     script: { run: plan.py }
+    outcomes: [ok, invalid]
+    on:
+      invalid: { goto: plan, max_loops: 2 }
 
   - id: approve_plan
     needs: [validate]
@@ -93,7 +99,7 @@ steps:
   - id: join
     needs: [build]
     inputs: [results, batch, wave_base]
-    script: { run: join.py }
+    script: { run: weave.py }
     timeout: 5m
     outputs:
       remaining: { type: string }
