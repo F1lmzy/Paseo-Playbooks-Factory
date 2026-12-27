@@ -1,0 +1,42 @@
+{
+  "performance-profiling": {
+    "version": 1,
+    "trigger": "perf(ormance)?|benchmark|latency|throughput|hot path|allocat|optim[iy]|memory",
+    "tools": "timer, profiler",
+    "prerequisites": "local fixture and matching toolchain",
+    "output": "evidence and limitations",
+    "verification": "Repeat on identical inputs; check output equivalence and regression budget."
+  },
+  "wasm-imaging": {
+    "version": 1,
+    "trigger": "\\.rs\\b|rust|wasm|image|pixel|depth model|web worker|export",
+    "tools": "cargo, browser",
+    "prerequisites": "local fixture and matching toolchain",
+    "output": "evidence and limitations",
+    "verification": "Run Rust tests and exercise the browser export path; report output differences and resource lifetime."
+  },
+  "frontend-visual-qa": {
+    "version": 1,
+    "trigger": "\\.tsx|\\.css|visual|frontend|accessibility|layout|render|browser|dialog",
+    "tools": "Playwright, local app",
+    "prerequisites": "local fixture and matching toolchain",
+    "output": "evidence and limitations",
+    "verification": "Record viewport, screenshot paths, visible results and any subjective uncertainty."
+  },
+  "security-review": {
+    "version": 1,
+    "trigger": "auth|permission|credential|secret|security|integrity|migrat|schema",
+    "tools": "local test harness",
+    "prerequisites": "local fixture and matching toolchain",
+    "output": "evidence and limitations",
+    "verification": "Report the invariant, negative test and rollback evidence."
+  },
+  "reproduce-bug": {
+    "version": 1,
+    "trigger": "bug|repro|regression|defect",
+    "tools": "cargo test or Playwright",
+    "prerequisites": "local fixture and matching toolchain",
+    "output": "evidence and limitations",
+    "verification": "Record the test path, unique name, expected assertion marker and deterministic result."
+  }
+}
