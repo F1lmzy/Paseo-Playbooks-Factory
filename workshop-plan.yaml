@@ -1,0 +1,101 @@
+title: Workshop Feature Factory
+description: Approve the feature plan, then automatically build, integrate and open one PR to main.
+isolation: { mode: worktree, base: main }
+manager: { mode: none }
+pacing: { on_hold: wait }
+
+inputs:
+  feature: { type: string, required: true }
+outputs:
+  pr_url: { type: string }
+
+steps:
+  - id: base
+    script: { run: snapshot.sh }
+    outputs:
+      commit: { type: string }
+
+  - id: explore
+    timeout: 20m
+    role:
+      name: repo-explorer
+      prompt: |
+        Map the request and record conservative assumptions, without waiting for approval.
+        Feature: {{ inputs.feature }}
+    inputs: [feature]
+    outputs:
+      brief: { type: string }
+
+  - id: plan
+    needs: [explore]
+    timeout: 20m
+    role:
+      name: architect
+      prompt: |
+        Feature: {{ inputs.feature }}
+        Context: {{ inputs.brief }}
+        On revision, address the human feedback before resubmitting the plan.
+        Return tracks as a nonempty list of flat objects with string id and task.
+        Put shared wiring and all work dependent on multiple tracks in integration.
+    inputs: [feature, brief]
+    outputs:
+      tracks: { type: list, description: "Independent work: [{id, task}]" }
+      integration: { type: string, description: Remaining work and full feature acceptance criteria }
+
+  - id: approve_plan
+    needs: [base, plan]
+    gate:
+      decider: { by: human }
+      question: |
+        Approve implementation of this feature?
+        {{ playbook.inputs.feature }}
+
+        Parallel tracks:
+        {{ steps.plan.outputs.tracks }}
+
+        Integration and acceptance criteria:
+        {{ steps.plan.outputs.integration }}
+
+        Approval starts workers and authorizes delivery through PR creation, not merge.
+      choices:
+        approved: { label: Approve and build }
+        rejected: { label: Revise plan, comment: required, color: warning }
+    on:
+      rejected: { goto: plan }
+
+  - id: build
+    needs: [approve_plan]
+    timeout: 4h
+    inputs:
+      tracks: "{{ steps.plan.outputs.tracks }}"
+      base: "{{ steps.base.outputs.commit }}"
+      brief: "{{ steps.explore.outputs.brief }}"
+    fanout:
+      playbook: workshop-worker
+      items: "{{ inputs.tracks }}"
+      key: "{{ item.id }}"
+      max_active: 3
+      inputs:
+        task: "{{ item.task }}"
+        brief: "{{ inputs.brief }}"
+        base: "{{ inputs.base }}"
+
+  - id: join
+    needs: [build]
+    inputs:
+      results: "{{ steps.build.outputs.results }}"
+      base: "{{ steps.base.outputs.commit }}"
+    script: { run: join.py }
+    timeout: 5m
+    outputs:
+      remaining: { type: string }
+
+  - id: deliver
+    needs: [join]
+    playbook: { name: workshop-delivery }
+    inputs:
+      task: "{{ playbook.inputs.feature }}"
+      brief: "{{ steps.explore.outputs.brief }}"
+      integration: "{{ steps.plan.outputs.integration }}"
+      remaining: "{{ steps.join.outputs.remaining }}"
+      results: "{{ steps.build.outputs.results }}"

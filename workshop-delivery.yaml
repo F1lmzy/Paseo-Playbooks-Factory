@@ -1,0 +1,75 @@
+title: Workshop Delivery
+hidden: true
+manager: { mode: none }
+inputs:
+  task: { type: string, required: true }
+  brief: { type: string, required: true }
+  integration: { type: string, default: "No parallel tracks" }
+  remaining: { type: string, default: "none" }
+  results: { type: list, default: "[]" }
+  repro: { type: string, default: "Not a bug run" }
+outputs:
+  pr_url: { type: string }
+
+steps:
+  - id: round
+    script: { run: round.sh }
+    outputs:
+      feedback: { type: string }
+
+  - id: implement
+    needs: [round]
+    timeout: 60m
+    inputs: [task, brief, integration, remaining, repro, feedback]
+    role:
+      name: craftsman
+      prompt: |
+        Complete the request in this worktree. Address all feedback on rework:
+        {{ inputs.feedback }}
+        Request: {{ inputs.task }}
+        Context: {{ inputs.brief }}
+        For parallel work the clean merges are already committed. Merge any remaining
+        SHAs below in order with git merge --no-ff --no-edit, skipping ancestors
+        of HEAD. Resolve conflicts preserving both intents and commit each merge.
+        Remaining: {{ inputs.remaining }}
+        Finish dependent work and check full acceptance: {{ inputs.integration }}
+        For bugs, fix the general root cause and rerun the unchanged reproduction:
+        {{ inputs.repro }}
+        Commit only relevant changes; no empty commit if already complete.
+
+  - id: verify
+    needs: [implement]
+    inputs: [results]
+    script: { run: verify.sh }
+    timeout: 30m
+    outputs:
+      verified: { type: string }
+    outcomes: [ok, failed]
+    on:
+      failed: { goto: round }
+
+  - id: review
+    needs: [verify]
+    timeout: 30m
+    inputs: [task, brief, integration, repro]
+    role:
+      name: adversarial-reviewer
+      prompt: |
+        Review the complete committed diff (git diff origin/main...HEAD) against
+        the request, including interactions between tracks and regression coverage.
+        Request: {{ inputs.task }}
+        Context: {{ inputs.brief }}
+        Acceptance: {{ inputs.integration }}
+        Reproduction: {{ inputs.repro }}
+    outcomes: [ok, changes_requested]
+    on:
+      changes_requested: { goto: round }
+
+  - id: publish
+    needs: [review]
+    timeout: 10m
+    retries: 1
+    inputs: [results, verified]
+    script: { run: publish.sh }
+    outputs:
+      pr_url: { type: string }

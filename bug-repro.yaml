@@ -1,0 +1,44 @@
+title: First-Principles Bug Repro
+description: Reproduce before fixing, then deliver a reviewed PR to main.
+isolation: { mode: worktree, base: main }
+manager: { mode: none }
+pacing: { on_hold: wait }
+
+inputs:
+  report: { type: string, required: true }
+outputs:
+  pr_url: { type: string }
+
+steps:
+  - id: investigate
+    timeout: 20m
+    role:
+      name: bug-detective
+      prompt: |
+        Investigate from first principles without assuming the diagnosis:
+        {{ inputs.report }}
+    inputs: [report]
+    outputs:
+      findings: { type: string }
+
+  - id: repro_test
+    needs: [investigate]
+    timeout: 30m
+    role:
+      name: craftsman
+      prompt: |
+        Write and commit only a minimal regression test. Run it before fixing anything.
+        Report failure if it does not fail for the expected reason. Otherwise return
+        the exact command, test path and observed failure as repro_summary.
+        {{ inputs.findings }}
+    inputs: [findings]
+    outputs:
+      repro_summary: { type: string }
+
+  - id: deliver
+    needs: [repro_test]
+    playbook: { name: workshop-delivery }
+    inputs:
+      task: "{{ playbook.inputs.report }}"
+      brief: "{{ steps.investigate.outputs.findings }}"
+      repro: "{{ steps.repro_test.outputs.repro_summary }}"

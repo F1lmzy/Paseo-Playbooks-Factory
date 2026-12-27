@@ -1,0 +1,29 @@
+title: Workshop Task
+description: Implement one task and deliver a reviewed PR to main.
+isolation: { mode: worktree, base: main }
+manager: { mode: none }
+pacing: { on_hold: wait }
+
+inputs:
+  task: { type: string, required: true }
+  context_brief: { type: string, required: false }
+outputs:
+  pr_url: { type: string }
+
+steps:
+  - id: explore
+    timeout: 20m
+    role:
+      name: repo-explorer
+      prompt: |
+        Map the request and record conservative assumptions, without waiting for approval.
+        Task: {{ inputs.task }}
+        Existing brief: {{ inputs.context_brief }}
+    inputs: [task, context_brief]
+    outputs:
+      brief: { type: string }
+
+  - id: deliver
+    needs: [explore]
+    playbook: { name: workshop-delivery }
+    inputs: [task, brief]

@@ -1,0 +1,37 @@
+title: Workshop Track
+hidden: true
+isolation: { mode: worktree, base: main }
+manager: { mode: none }
+pacing: { on_hold: wait }
+
+inputs:
+  task: { type: string, required: true }
+  brief: { type: string, required: true }
+  base: { type: string, required: true }
+outputs:
+  commit: { type: string }
+
+steps:
+  - id: align
+    inputs: [base]
+    script: { run: align.sh }
+
+  - id: implement
+    needs: [align]
+    timeout: 45m
+    retries: 1
+    inputs: [task, brief]
+    role:
+      name: craftsman
+      prompt: |
+        Complete only this independent track, in order. Check existing commits first on retry.
+        Run focused tests and commit locally. No PR. Full checks run after integration.
+        Track: {{ inputs.task }}
+        Context: {{ inputs.brief }}
+
+  - id: snapshot
+    needs: [implement]
+    inputs: [base]
+    script: { run: snapshot.sh }
+    outputs:
+      commit: { type: string }
