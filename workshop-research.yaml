@@ -1,0 +1,16 @@
+title: Workshop Research
+description: Read-only feasibility analysis. Never delivers changes.
+manager: { mode: none }
+inputs:
+  question: { type: string, required: true }
+outputs:
+  analysis: { type: string }
+steps:
+  - id: investigate
+    role:
+      name: repo-explorer
+      prompt: "Research request: {{ inputs.question }}. Return analysis only."
+    inputs: [question]
+    outputs:
+      analysis: { type: string }
+    timeout: 20m

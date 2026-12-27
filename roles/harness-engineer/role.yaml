@@ -1,0 +1,3 @@
+title: Harness Engineer
+readonly: true
+agent: { tier: chatgpt_pro }

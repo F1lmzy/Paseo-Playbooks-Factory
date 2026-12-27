@@ -1,0 +1,26 @@
+title: Workshop Retrospective
+description: Review sanitized run evidence and baseline comparisons. Propose, never apply.
+manager: { mode: none }
+inputs:
+  observations: { type: string, required: true }
+  comparison: { type: string, required: true }
+outputs:
+  proposal: { type: string }
+steps:
+  - id: analyze
+    inputs: [observations, comparison]
+    role:
+      name: harness-engineer
+      prompt: |
+        Run data and feedback: {{ inputs.observations }}
+        Controlled comparison: {{ inputs.comparison }}
+    outputs:
+      proposal: { type: string }
+    timeout: 20m
+  - id: decide
+    needs: [analyze]
+    gate:
+      decider: { by: human }
+      question: |
+        Approve for a separate harness PR? No code or policy is changed here.
+        {{ steps.analyze.outputs.proposal }}
