@@ -1,0 +1,20 @@
+[
+  {
+    "id": "bounds",
+    "request": "Fix clamp(x, low, high) to return the nearest bound outside the closed interval and x otherwise. Assume low <= high.",
+    "base": "def clamp(x, low, high):\n    return max(low, x)\n",
+    "cases": [[[-1, 0, 2], 0], [[4, 0, 2], 2], [[2, 2, 2], 2], [[-3, -4, -2], -3]]
+  },
+  {
+    "id": "chunks",
+    "request": "Implement chunks(values, size) for positive integer size. Return successive lists, keeping a partial last chunk. Do not mutate values.",
+    "base": "def chunks(values, size):\n    raise NotImplementedError\n",
+    "cases": [[[[], 2], []], [[[1, 2, 3], 2], [[1, 2], [3]]], [[[0], 3], [[0]]], [[[1, 1], 1], [[1], [1]]]]
+  },
+  {
+    "id": "unique",
+    "request": "Make unique(values) preserve first occurrence order for strings in linear expected time. Return a list. Do not mutate values.",
+    "base": "def unique(values):\n    result = []\n    for x in values:\n        if x not in result:\n            result.append(x)\n    return result\n",
+    "cases": [[[[]], []], [[["z", "y", "z", "a"]], ["z", "y", "a"]], [[["", "", "a"]], ["", "a"]]]
+  }
+]
